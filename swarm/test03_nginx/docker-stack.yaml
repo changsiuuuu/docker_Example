@@ -1,0 +1,78 @@
+# swarm/test03/docker-stack.yaml
+# swarm 에서는 stack 파일을 만들어 놓고
+# 배포할때는 docker stack deploy -c <파일명> <stack명> 해서 배포한다
+
+networks:
+  # my-net 이라는 이름의 network 를 만들겠다.
+  my-net:
+    # cluster 환경이기때문에 overlay 로 설정
+    driver: overlay
+
+volumes:
+  # postgres db 가 사용할 볼륨
+  psdata:
+
+# docker-stack.yaml 을 실행하는 node 의 현재 경로에 있는 nginx.conf 파일을 
+# 클러스터에 있는 모든 node 에서 실행하는 서비스 (container) 에서 사용할 수 있도록 등록한다
+configs:
+  nginx_config:
+    file: ./nginx.conf
+
+services:
+  my-nginx:
+    image: nginx:latest
+    # host의 80 port 연결은 container(nginx) 의 80 port로 연결하겠다
+    ports:
+      - '80:80'
+    networks:
+      - my-net
+    deploy:
+      replicas: 1
+    # 미리 정의한 nginx_config 를 사용하기
+    configs:
+      - source: nginx_config
+        target: /etc/nginx/nginx.conf
+ 
+  swarm-fastapi:
+    image: changsiuuuu/swarm-fastapi:1.1
+    # host 의 8000포트에 들어오는 접속은 swarm-fastapi에서 실행중인 container 의 8000port 로 연결
+    # 클러스터 내 모든 node 의 8000 포트가 열린다
+    # 그 중 하나의 node의 8000 포트로 들어오는 접속은 swarm 의 ingress가 service 의 8000 포트로 알아서 연결해준다
+    # container 가 여러개 실행중이면 loadbalncing 해서 적절하게 접속시킨다
+    # ports:
+    #   - '8000:8000'
+    deploy:
+      replicas: 3
+      # container 가 교체 될때 적용할 옵션
+      update_config:
+        parallelism: 1 # 한번에 1대씩 교체 ( 기본값 )
+        delay: 10s # 1대 교체하고 다음 교체까지 10초 딜레이 ( 안정성 )
+        order: start-first # 기존것을 끄기 전에 새버전을 띄우고 기존것을 끔 (무중단)
+        failure_action: rollback # 새버전이 에러나면 자동으로 구버전으로 롤백
+        monitor: 15s # 새버전 띄우고 15초 지켜보기
+        max_failure_ratio: 0 # 1대라도 죽으면 즉시 실패로 간주
+    networks:
+      - my-net
+    environment:
+      # container 의 이름이 아니라 서비스의 이름이 접속 url 에 들어간다
+      DB_URL: postgresql://scott:tiger@my-postgres:5432/scott_db
+  # db 서비스
+  my-postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: scott
+      POSTGRES_PASSWORD: tiger
+      POSTGRES_DB: scott_db
+    volumes:
+      # 준비한 볼륨 연결
+      - psdata:/var/lib/postgresql/data
+      # nfs에 연결된 폴더의 파일을 bind mount
+      # 처음 db가 활성화될때 최초 1번만 실행된다 이미 사용중인 volume이있으면 실행안됨
+      - /mnt/nfs/pg_init/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - my-net
+    deploy:
+      replicas: 1
+      # 배포되는 node 를 직접 조건을 통해서 지정할 수 있다
+      placement:
+        constraints: [node.hostname == mgmt]

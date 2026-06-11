@@ -1,0 +1,21 @@
+# compose07/docker-compose.yaml
+
+version: '3.8'
+
+volumes:
+  pgdata:
+
+services:
+  my-postgres:
+    image: postgres:15
+    container_name: my-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: scott
+      POSTGRES_PASSWORD: tiger
+      POSTGRES_DB: scott_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # nfs 서버와 연결되어있는 폴더의 파일을 db에 연결
+      - /mnt/nfs/pg_init/init.sql:/docker-entrypoint-initdb.d/init.sql
