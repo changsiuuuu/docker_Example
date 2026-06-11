@@ -99,7 +99,7 @@ services:
       endpoint_mode: dnsrr
   # 3. 백엔드앱
   member-app:
-    image: changsiuuuu/member-app:1.0
+    image: changsiuuuu/member-app:1.1
     ports:
       - "8080:8000"
     environment:
