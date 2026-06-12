@@ -4,7 +4,7 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 import os
 
-app = FastAPI()
+app = FastAPI(docs_url="/members/docs", openapi_url="/members/openapi.json")
 
 # 환경변수 매핑 (프록시 쓰기: 5432, 읽기: 5433)
 WRITABLE_URL = os.getenv("WRITABLE_URL", "postgresql://scott:tiger@localhost:5432/scott_db")
